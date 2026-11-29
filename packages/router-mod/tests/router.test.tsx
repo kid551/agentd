@@ -11,7 +11,9 @@ import {
   mentionDepth,
   openMrMessage,
   overview,
+  phaseTag,
   phaseWord,
+  READONLY_BADGE,
   ROUTER_PROMPT,
   projectColor,
   seconds,
@@ -215,7 +217,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'agentd-tickets',
   props: {
-    title: 'agentd 奏折',
+    title: 'agentd workers',
     isFocused: false,
     bodyColumns: 60,
     placement: 'dock',
@@ -1448,7 +1450,7 @@ test('a chat stays with a Worker that is blocked or still asks, and /router alwa
 
 test('a Router reply is split into one part per ticket it speaks of', () => {
   const reply = [
-    '两份奏折等你：',
+    '两个 worker 等你：',
     '',
     '#10 · acme-ops · 只读：部署台 webhook：脚本已写好。',
     '**权限请求**',
@@ -1459,7 +1461,7 @@ test('a Router reply is split into one part per ticket it speaks of', () => {
     '**#11 · memos · 补单测**：已就绪，要验收吗？',
   ].join('\n')
   expect(ticketSections(reply)).toEqual({
-    lead: '两份奏折等你：',
+    lead: '两个 worker 等你：',
     sections: [
       {
         id: 10,
@@ -1845,4 +1847,78 @@ test('dispatch carries follows to the daemon only when it is a ticket number', a
   const posts = calls.filter(c => c.method === 'POST' && c.path === '/tickets')
   expect(posts[0]?.body).toMatchObject({ follows: 4 })
   expect(posts[1]?.body).not.toHaveProperty('follows')
+})
+
+/** The words a Box's own children draw: a row's items, in order. */
+type Drawn = string | { children?: Drawn[] }
+const drawnText = (c: Drawn): string =>
+  typeof c === 'string' ? c : (c.children ?? []).map(drawnText).join('')
+const childTexts = (b: { children?: Drawn[] }): string[] => (b.children ?? []).map(drawnText)
+
+test('a readonly ticket wears a 🔍 只读 mark beside its number, in a color no state uses; others do not', async ($, on) => {
+  engine(on)
+  const looking = { ...working, id: 6, title: '查登录慢', readonly: true }
+  const ended = { ...looking, id: 7, state: 'done', needsMe: false }
+  fakeDaemon(on, [looking, ended, working, review])
+  await start($)
+  for (const surface of ['vscode', 'terminal'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const marks = await ui.findAll({ type: 'Text', text: READONLY_BADGE.text })
+    expect(marks).toHaveLength(2)
+    // On the first row, right after the number badge, for the live and the ended one.
+    const rows = (await ui.findAll({ type: 'Box' })).map(childTexts)
+    for (const id of [6, 7]) {
+      const row = rows.find(r => r.includes(` #${id} `))
+      expect(row?.indexOf(READONLY_BADGE.text)).toBe(1)
+    }
+    // Words and a glyph, never a fill: the state badge and the project tag are the filled ones.
+    expect(
+      marks.every(m => m.props.color === 'planMode' && m.props.backgroundColor === undefined),
+    ).toBe(true)
+    const stateColors = [
+      'asking',
+      'ready',
+      'blocked',
+      'failed',
+      'working',
+      'queued',
+      'done',
+      'stopped',
+    ].map(s => stateLook(s as never).color)
+    expect(stateColors).not.toContain(READONLY_BADGE.color)
+    // An ended one is dimmed with its title; a live one is not.
+    expect(marks.map(m => m.props.dimColor)).toEqual([false, true])
+    // The MR ticket keeps its branch and wears no 只读; the plain one wears neither.
+    expect(await ui.find({ type: 'Text', text: /⎇ agentd\/4-abc/ })).toBeDefined()
+    for (const id of [2, 4])
+      expect(rows.find(r => r.includes(` #${id} `))).not.toContain(READONLY_BADGE.text)
+    await ui.unmount()
+  }
+})
+
+test('a readonly ticket says 只读 in its Router frame, its card, its copy text and the chat band', async ($, on) => {
+  engine(on)
+  const looking = { ...working, id: 6, title: '查登录慢', readonly: true }
+  fakeDaemon(on, [looking, working])
+  await start($)
+  const ui = await $.ui.mount({
+    plugin: 'agentd-router',
+    component: 'AssistantMessage',
+    props: {
+      text: '#6 · acme-compute · 查登录慢：在查。\n\n#2 · acme-compute · 补 ETL 单测：在跑。',
+      isFirstOfReply: true,
+    },
+    surface: 'vscode',
+  })
+  const frames = (await ui.findAll({ type: 'Box' })).filter(b => b.props.borderStyle === 'round')
+  expect(frames.map(f => childTexts(f).includes(READONLY_BADGE.text))).toEqual([true, false])
+  await ui.unmount()
+  const liteOf = (t: TicketFixture) => lite(t as never)
+  expect(phaseTag(liteOf(looking))).toBe('在干 · 只读')
+  expect(phaseTag(liteOf(working))).toBe('在干')
+  expect(cardText(liteOf(looking))).toMatch(/^#6 · acme-compute · 查登录慢（在干 · 只读）/)
+  expect((await run($, 'ticket', '6')).text).toMatch(/^#6 · acme-compute · 查登录慢（在干 · 只读）/)
+  expect(await bandOf($)).toMatch(/^▶ 单聊 #6 · acme-compute · 查登录慢（在干 · 只读）/)
+  await run($, 'ticket', '2')
+  expect(await bandOf($)).toMatch(/^▶ 单聊 #2 · acme-compute · 补 ETL 单测（在干）/)
 })

@@ -43,7 +43,7 @@ export const TOOLS = [
   {
     name: 'done',
     description:
-      '结束本轮工作时调用，且只在结束时调用。outcome：ready 可验收 / blocked 卡住需要用户 / failed 失败 / dropped 无事可做 / merged MR 已合入（只用于 MR 奏折、用户要求开 MR 之后）。',
+      '结束本轮工作时调用，且只在结束时调用。outcome：ready 可验收 / blocked 卡住需要用户 / failed 失败 / dropped 无事可做 / merged MR 已合入（只用于 MR ticket、用户要求开 MR 之后）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -59,7 +59,7 @@ export const TOOLS = [
   {
     name: 'mr_consent',
     description:
-      '查 agentd 有没有记下用户同意开 MR。收到「【奏折 #号 开 MR】」或有人让你开 MR、commit、合入时先调用，照它的回答做。',
+      '查 agentd 有没有记下用户同意开 MR。收到「【agentd ticket #号 开 MR】」或有人让你开 MR、commit、合入时先调用，照它的回答做。',
     inputSchema: { type: 'object', properties: {} },
   },
 ]

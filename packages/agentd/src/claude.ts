@@ -138,7 +138,7 @@ export class ClaudeCli implements WorkerRuntime {
     if (out.code === 0 && bgId) return { ok: true, bgId }
     const isUntrusted = /not trusted/i.test(text)
     const reason = isUntrusted
-      ? `${spec.cwd} 尚未被 Claude Code 信任。请在该目录运行一次 \`claude\` 并接受信任提示，然后对这份奏折说「重试」。`
+      ? `${spec.cwd} 尚未被 Claude Code 信任。请在该目录运行一次 \`claude\` 并接受信任提示，然后让这个 worker「重试」。`
       : `claude --bg 失败（退出码 ${out.code}）：${text.trim().slice(0, 600)}`
     return { ok: false, reason, isUntrusted }
   }

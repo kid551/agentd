@@ -161,17 +161,17 @@ export class SuperAgentService {
     const where =
       now.state === 'queued' ? '排队中（同项目已有 Worker 或并发已满）' : STATE_WORDS[now.state]
     const how =
-      now.readonly === true ? '，只读' : now.worktree ? '，MR 奏折：在自己的 worktree 里做' : ''
+      now.readonly === true ? '，只读' : now.worktree ? '，MR worker：在自己的 worktree 里做' : ''
     const slip =
       input.follows !== undefined && follows === undefined
-        ? `没有奏折 #${input.follows}，没记接续关系。`
+        ? `没有 worker #${input.follows}，没记接续关系。`
         : ''
     return ok(`已派 ${header(now)}，${where}${how}。${slip}`)
   }
 
   async message(id: number, text: string): Promise<Result> {
     const t = this.board.get(id)
-    if (t === undefined) return fail(`没有奏折 #${id}`)
+    if (t === undefined) return fail(`没有 worker #${id}`)
     if (t.state === 'stopped' || t.state === 'interrupted')
       return fail(`${header(t)} 已${STATE_WORDS[t.state]}，要接着做请用 resume。`)
     if (
@@ -179,7 +179,7 @@ export class SuperAgentService {
       t.endedAt !== undefined &&
       (t.worktree || this.lastKind(id) === 'closed')
     ) {
-      return fail(`${header(t)} 已收，不能再发消息；需要的话派一张新奏折。`)
+      return fail(`${header(t)} 已收，不能再发消息；需要的话派一个新 worker。`)
     }
     if (t.sessionId === undefined)
       return fail(`${header(t)} 还没有 Worker（${STATE_WORDS[t.state]}）。`)
@@ -196,7 +196,7 @@ export class SuperAgentService {
 
   async stop(id: number): Promise<Result> {
     const t = this.board.get(id)
-    if (t === undefined) return fail(`没有奏折 #${id}`)
+    if (t === undefined) return fail(`没有 worker #${id}`)
     const applied = await this.board.apply(id, 'stop', '', 'you')
     if (!applied.ok) return fail(applied.reason)
     if (t.sessionId !== undefined) await this.workers.cancel(t.sessionId)
@@ -210,7 +210,7 @@ export class SuperAgentService {
    */
   async close(id: number, discard = false): Promise<Result> {
     const t = this.board.get(id)
-    if (t === undefined) return fail(`没有奏折 #${id}`)
+    if (t === undefined) return fail(`没有 worker #${id}`)
     if (t.worktreePath !== undefined && !discard) {
       return fail(
         `${header(t)} 的改动还没合入 main。收 = 放弃这份改动，删掉 worktree 和分支 ${t.branch ?? ''}。先跟用户确认，确认后带 discard=true 再收。`,
@@ -238,9 +238,9 @@ export class SuperAgentService {
   /** The person approved what an MR ticket's Worker handed back: it opens the MR. */
   async openMr(id: number, note = ''): Promise<Result> {
     const t = this.board.get(id)
-    if (t === undefined) return fail(`没有奏折 #${id}`)
+    if (t === undefined) return fail(`没有 worker #${id}`)
     if (t.worktreePath === undefined || t.branch === undefined)
-      return fail(`${header(t)} 不是 MR 奏折，没有 MR 可开。`)
+      return fail(`${header(t)} 不是 MR worker，没有 MR 可开。`)
     if (t.state !== 'ready' || t.sessionId === undefined)
       return fail(`${header(t)} 处于「${STATE_WORDS[t.state]}」，只有待审的能开 MR。`)
     // Record first, unlike a message: the Worker checks the record
@@ -252,7 +252,7 @@ export class SuperAgentService {
       const undone = await this.board.unopenMr(id)
       return fail(
         `没送到 ${header(t)} 的 Worker：会话打不开。` +
-          (undone ? '开 MR 已撤回，奏折仍待审。' : '开 MR 已记下，但之后已有新动静，撤不回。'),
+          (undone ? '开 MR 已撤回，worker 仍待审。' : '开 MR 已记下，但之后已有新动静，撤不回。'),
       )
     }
     return ok(
@@ -301,9 +301,9 @@ export class SuperAgentService {
 
   async retry(id: number): Promise<Result> {
     const t = this.board.get(id)
-    if (t === undefined) return fail(`没有奏折 #${id}`)
+    if (t === undefined) return fail(`没有 worker #${id}`)
     if (t.state !== 'blocked' && t.state !== 'failed') {
-      return fail(`${header(t)} 处于「${STATE_WORDS[t.state]}」，只有受阻或失败的奏折能重试。`)
+      return fail(`${header(t)} 处于「${STATE_WORDS[t.state]}」，只有受阻或失败的 worker 能重试。`)
     }
     if (t.sessionId === undefined || this.board.eventsOf(id).every(e => e.kind !== 'spawned')) {
       const applied = await this.board.apply(id, 'retry', '', 'you')
@@ -321,11 +321,11 @@ export class SuperAgentService {
 
   async resume(id: number): Promise<Result> {
     const t = this.board.get(id)
-    if (t === undefined) return fail(`没有奏折 #${id}`)
+    if (t === undefined) return fail(`没有 worker #${id}`)
     if (t.state !== 'stopped' && t.state !== 'interrupted') {
-      return fail(`${header(t)} 处于「${STATE_WORDS[t.state]}」，只有已停或中断的奏折能恢复。`)
+      return fail(`${header(t)} 处于「${STATE_WORDS[t.state]}」，只有已停或中断的 worker 能恢复。`)
     }
-    if (t.sessionId === undefined) return fail(`${header(t)} 没有可接的会话，请派一张新奏折。`)
+    if (t.sessionId === undefined) return fail(`${header(t)} 没有可接的会话，请派一个新 worker。`)
     if (!existsSync(t.projectPath)) return fail(`${header(t)} 的目录 ${t.projectPath} 不在了。`)
     const blocker = this.occupant(t)
     if (blocker !== undefined)
@@ -375,7 +375,7 @@ export class SuperAgentService {
     page: { limit?: number; before?: number; row?: number } = {},
   ): Promise<Result> {
     const t = this.board.get(id)
-    if (t === undefined) return fail(`没有奏折 #${id}`)
+    if (t === undefined) return fail(`没有 worker #${id}`)
     const call = (args: string): string => `superagent_read id=${id} ${args}`
     if (depth === 'summary') {
       const task = cut(t.task, TASK_CHARS)
@@ -394,7 +394,7 @@ export class SuperAgentService {
       if (next.length > 0)
         lines.push(`后续：${next.map(f => `${header(f)}（${STATE_WORDS[f.state]}）`).join('；')}`)
       lines.push(
-        '更多：depth=events 看事件全文，depth=transcript 看 Worker 会话；接续的奏折用 superagent_read 读它的号。',
+        '更多：depth=events 看事件全文，depth=transcript 看 Worker 会话；接续的 worker 用 superagent_read 读它的号。',
       )
       return ok(lines.join('\n'))
     }
@@ -550,7 +550,7 @@ export class SuperAgentService {
       await this.board.apply(
         t.id,
         'interrupted',
-        '应用退出或插件重载时这张奏折正在进行',
+        '应用退出或插件重载时这个 worker 正在进行',
         'superagent',
       )
     }
@@ -608,7 +608,7 @@ export class SuperAgentService {
       const meta = this.board.meta()
       const parts = [digest(items)]
       if (meta.overviewDue) parts.unshift(overview(this.board.list()))
-      const summary = `${items.length} 条奏折事件`
+      const summary = `${items.length} 条 worker 事件`
       if (await this.router.deliver(parts.join('\n\n'), summary)) {
         await this.board.markSeen(lastId)
         if (meta.overviewDue) await this.board.setMeta({ overviewDue: false })

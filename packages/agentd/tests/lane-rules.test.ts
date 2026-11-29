@@ -21,7 +21,9 @@ describe('lane rules', () => {
       'ask',
       'consent',
     )
-    expect(rule).toContain(openMrText(12, 'agentd/12-x').slice(0, '【奏折 #12 开 MR】'.length))
+    expect(rule).toContain(
+      openMrText(12, 'agentd/12-x').slice(0, '【agentd ticket #12 开 MR】'.length),
+    )
   })
 
   test('what the person adds to 开 MR rides after its fixed words', () => {
@@ -79,7 +81,9 @@ describe('lane rules', () => {
     expect(github).toContain('gh auth login')
     expect(github).toContain('git ls-remote --heads origin agentd/12-x')
     expect(github).not.toContain('glab')
-    expect(github).toContain(openMrText(12, 'agentd/12-x').slice(0, '【奏折 #12 开 MR】'.length))
+    expect(github).toContain(
+      openMrText(12, 'agentd/12-x').slice(0, '【agentd ticket #12 开 MR】'.length),
+    )
     const gitlab = laneRule({ ...lane, forge: 'gitlab' }, 12, 'done', 'ask', 'consent')
     expect(gitlab).toBe(laneRule(lane, 12, 'done', 'ask', 'consent'))
     expect(gitlab).not.toContain('gh pr')

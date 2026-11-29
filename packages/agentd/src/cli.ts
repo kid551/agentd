@@ -151,7 +151,7 @@ async function main(): Promise<void> {
   if (command === 'tickets') {
     const all = rest.includes('--all')
     const r = await client.get<TicketView[]>(`/tickets?state=${all ? 'all' : 'open'}`).catch(down)
-    console.log(r.data.length === 0 ? '没有奏折。' : r.data.map(line).join('\n'))
+    console.log(r.data.length === 0 ? '没有 worker。' : r.data.map(line).join('\n'))
     return
   }
   if (command === 'projects') {
