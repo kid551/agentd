@@ -163,7 +163,7 @@ export class Board {
   ): Promise<Applied> {
     return this.serial(async () => {
       const t = this.get(id)
-      if (t === undefined) return { ok: false, reason: `没有奏折 #${id}` }
+      if (t === undefined) return { ok: false, reason: `没有 worker #${id}` }
       const moved = transition(t.state, input)
       if (!moved.ok) return moved
       const kind = EVENT_OF[input]

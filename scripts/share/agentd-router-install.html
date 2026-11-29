@@ -169,7 +169,7 @@ node "&lt;DAEMON&gt;" projects --rescan</code></pre>
   <li><b>完全退出 VS Code</b>，包括所有窗口。如果设置过 <code>AGENTD_CLAUDE</code>，必须这样做才会生效。</li>
   <li>重新打开 VS Code，用「文件 → 打开文件夹」打开 <code>&lt;ROUTER&gt;</code>。在终端里运行 <code>code "&lt;ROUTER&gt;"</code> 也可以。</li>
   <li>在这个窗口里打开 Claude Code。如果问你是否信任这个文件夹，选「是」。</li>
-  <li><b>成功的样子：</b>输入框上方有一行状态条，写着 <code>▶ 对 Router 说 · 待处理 0 · 进行中 0</code>，旁边有一个奏折面板。如果是红色的「agentd 守护进程不在线」，在那个窗口里输入 <code>/agentd start</code>。</li>
+  <li><b>成功的样子：</b>输入框上方有一行状态条，写着 <code>▶ 对 Router 说 · 待处理 0 · 进行中 0</code>，旁边有一个「agentd workers」面板。如果是红色的「agentd 守护进程不在线」，在那个窗口里输入 <code>/agentd start</code>。</li>
   <li><b>每个要派活的项目，都要先信任一次：</b>在终端里进入那个仓库目录，运行 <code>claude</code>，选「信任」，然后输入 <code>/exit</code>。没信任过的仓库 Worker 进不去，Router 会提醒你。</li>
   <li>试着派一个活。在 Router 里直接说，比如：「在 my-app 里给 README 加一节安装说明」。</li>
 </ol>
@@ -225,7 +225,7 @@ node "&lt;DAEMON&gt;" status</code></pre>
 <h3>Router 常用命令（给用户参考）</h3>
 <table>
   <tr><th>命令</th><th>作用</th></tr>
-  <tr><td><code>/tickets</code></td><td>列出所有任务（界面上叫「奏折」）</td></tr>
+  <tr><td><code>/tickets</code></td><td>列出所有任务（界面上叫「worker」）</td></tr>
   <tr><td><code>/ticket 1</code> · <code>/router</code></td><td>和 #1 的 Worker 直接对话 / 回到对 Router 说</td></tr>
   <tr><td><code>/next</code></td><td>跳到下一个在等你回复的任务</td></tr>
   <tr><td><code>/r 你的话</code></td><td>在和某个 Worker 单聊时，临时对 Router 说一句</td></tr>

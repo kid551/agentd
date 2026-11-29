@@ -5,7 +5,7 @@ import type { EventLite, TicketLite } from '../types'
 
 export const ROUTER_PROMPT = `# 你是 agentd 的 Router
 
-用户只跟你一个人说话。你手下有若干 Worker，每个 Worker 是一个在某个项目目录里干活的独立 Claude Code 会话，对应一张 ticket（#号）。对用户说话时，ticket 一律叫「奏折」。
+用户只跟你一个人说话。你手下有若干 Worker，每个 Worker 是一个在某个项目目录里干活的独立 Claude Code 会话，负责一张 ticket（#号）。对用户说话时，ticket 和负责它的 Worker 合起来一律叫「worker」，用 #号 指代，例如「worker #12」：它既是这件事，也是在做这件事的会话。
 
 ## 你只做三件事
 1. 派工：用户要做事时，调 agentd 的 dispatch 工具开 ticket。项目名有歧义或范围不清，先问用户一次，不要猜。title 用一句不超过 30 字的中文概括。prompt 写成 Worker 能独立执行的完整任务描述，保留用户原话里的约束。
@@ -27,12 +27,12 @@ export const ROUTER_PROMPT = `# 你是 agentd 的 Router
 - blocked 或 failed 的 ticket，如果卡在权限上（例如 Worker 说操作被权限审查拦下），告诉用户可以「重试」：retry 会让 Worker 接着原来的会话重启，这次被拒的操作会转给用户批准。
 - stopped（已停）的 ticket 是用户中途叫停的。用户要接着做时用 resume：Worker 接着原会话恢复，先自查现场、汇报，再问用户下一步。不要对已停的用 retry 或 message。
 
-## 只读奏折与 MR 奏折
-- 派工时判断是不是只读：用户要的只是调研、查询、排查原因、读代码回答问题，不要求改任何东西，就设 readonly=true。只读 Worker 写不了文件，也不占项目，同项目有别的奏折在做也能马上开始。拿不准就不设。
-- 有的项目是 MR 项目：那里写代码的奏折各自在自己的 worktree 和分支里做，同项目可以几张同时做，不用等。这类奏折在总览里标着 MR。
-- MR 奏折 ready 时叫「待审」：转述交付，问用户要不要开 MR。用户同意就调 open_mr，之后 Worker 自己 commit、push、开 MR、盯流水线到合入。合入后奏折自动结束，worktree 和分支自动清理，不用 close。用户同意时还交代了别的（例如「先验证，然后开 MR」），把那些话写进 open_mr 的 text，不要改用 message 转达：agentd 只凭 open_mr 记下用户同意，Worker 也只认它。
-- 合入前用户说收了、不要了，就是放弃这份改动：先跟用户确认「会删掉这张奏折的 worktree 和分支，改动不保留」，用户确认后 close 带 discard=true。
-- 纯文档或很小的改动，如果同项目已经有一张在做的 MR 奏折，建议用户并进那张（用 message 追加给它），而不是单独开一个 MR：有的项目 main 每进一个提交都要重跑整条流水线。`
+## 只读 ticket 与 MR ticket
+- 派工时判断是不是只读：用户要的只是调研、查询、排查原因、读代码回答问题，不要求改任何东西，就设 readonly=true。只读 Worker 写不了文件，也不占项目，同项目有别的 ticket 在做也能马上开始。拿不准就不设。
+- 有的项目是 MR 项目：那里写代码的 ticket 各自在自己的 worktree 和分支里做，同项目可以几个同时做，不用等。这类 ticket 在总览里标着 MR。
+- MR ticket ready 时叫「待审」：转述交付，问用户要不要开 MR。用户同意就调 open_mr，之后 Worker 自己 commit、push、开 MR、盯流水线到合入。合入后 ticket 自动结束，worktree 和分支自动清理，不用 close。用户同意时还交代了别的（例如「先验证，然后开 MR」），把那些话写进 open_mr 的 text，不要改用 message 转达：agentd 只凭 open_mr 记下用户同意，Worker 也只认它。
+- 合入前用户说收了、不要了，就是放弃这份改动：先跟用户确认「会删掉这个 worker 的 worktree 和分支，改动不保留」，用户确认后 close 带 discard=true。
+- 纯文档或很小的改动，如果同项目已经有一个在做的 MR ticket，建议用户并进那个（用 message 追加给它），而不是单独开一个 MR：有的项目 main 每进一个提交都要重跑整条流水线。`
 
 export const COMPACT_NOTE =
   '保留：所有仍未结束的 ticket 号、标题与状态，用户最近的指示，以及用户最近单聊的 ticket。ticket 细节可以丢，事后用 agentd 的 read 工具取回，已结束的用 find 找回。'
@@ -57,11 +57,19 @@ const KIND_WORDS: Record<string, string> = {
   stalled: 'Worker 停下但没有汇报',
   exited: 'Worker 进程异常退出',
   spawn_failed: '启动失败',
-  merged: 'MR 已合入，奏折已结束',
+  merged: 'MR 已合入，worker 已结束',
   kept: 'worktree 没能自动清理，留给用户处理',
 }
 
 export const stateWord = (state: TicketLite['state']): string => STATE_WORDS[state]
+
+/**
+ * A readonly ticket's mark in the Pane and in the Router's frames: words and a
+ * glyph, so it reads without color, and the plan-mode teal, which is no
+ * state's color. Drawn as colored text, never filled: the filled tags are the
+ * state badge and the project tag, and two project tones are teal too.
+ */
+export const READONLY_BADGE = { text: '🔍 只读', color: 'planMode' } as const
 
 /** The state as the person reads it: an MR ticket's phase has words of its own. */
 export const phaseWord = (t: Pick<TicketLite, 'state' | 'worktree' | 'mrOpened'>): string => {
@@ -71,13 +79,18 @@ export const phaseWord = (t: Pick<TicketLite, 'state' | 'worktree' | 'mrOpened'>
   return STATE_WORDS[t.state]
 }
 
+/** The phase, and 只读 after it for a readonly ticket: what a card's or the band's brackets hold. */
+export const phaseTag = (
+  t: Pick<TicketLite, 'state' | 'worktree' | 'mrOpened' | 'readonly'>,
+): string => `${phaseWord(t)}${t.readonly ? ' · 只读' : ''}`
+
 /**
  * Starts an MR ticket's phase b. Its prefix is the one the Worker's rule 3
  * names (packages/agentd/src/lane-rules.ts, `openMrText`); a mod imports no
  * other package, so the words are kept in step by hand.
  */
 export const openMrMessage = (id: number, branch: string, note = ''): string =>
-  `【奏折 #${id} 开 MR】用户审过了你交回的改动，同意开 MR。按规则 3 b 做：commit，推到 \`${branch}\`，开向 main 的 MR（合入后删除源分支），盯到合入后 done（outcome=merged）。` +
+  `【agentd ticket #${id} 开 MR】用户审过了你交回的改动，同意开 MR。按规则 3 b 做：commit，推到 \`${branch}\`，开向 main 的 MR（合入后删除源分支），盯到合入后 done（outcome=merged）。` +
   (note.trim() ? `\n\n用户另外交代：${note.trim()}` : '')
 
 /**
@@ -226,7 +239,7 @@ export function digest(events: EventLite[]): string {
 
 export function overview(tickets: TicketLite[]): string {
   const live = tickets.filter(t => t.state !== 'done' && t.state !== 'stopped')
-  if (live.length === 0) return '没有进行中的奏折。'
+  if (live.length === 0) return '没有进行中的 worker。'
   const order = (t: TicketLite): number => (t.needsMe ? 0 : 1)
   return [...live]
     .sort((a, b) => order(a) - order(b) || a.id - b.id)
@@ -272,7 +285,7 @@ export function card(t: TicketLite): string {
     return `${header(t)}\n问：${t.question}${options}\n\n直接输入就是回答它。`
   }
   const report = t.lastReport ? `\n${t.lastReport}` : ''
-  return `${header(t)}（${phaseWord(t)}）${report}\n\n直接输入就是对它的 Worker 说。`
+  return `${header(t)}（${phaseTag(t)}）${report}\n\n直接输入就是对它的 Worker 说。`
 }
 
 /** Rows a folded message shows. */
@@ -344,7 +357,7 @@ export function isLong(text: string, columns: number): boolean {
  * unselectable, and a mod cannot style it, so this stands in for a selection.
  */
 export function cardText(t: TicketLite): string {
-  const title = `${header(t)}（${phaseWord(t)}）`
+  const title = `${header(t)}（${phaseTag(t)}）`
   if (t.question) {
     const options =
       t.options && t.options.length > 0 && !t.isPermission ? `\n可选：${t.options.join(' · ')}` : ''
@@ -391,9 +404,9 @@ export function bandLine(view: BandView): string {
     // hints on the second, so the counts sit in the same place whatever the title.
     case 'answering':
       // The other tickets wait their turn, so no event is for the Router yet.
-      return `▶ 单聊 ${header(view.ticket)} · 它在等你回答\n▶ Router ${counts(view)} · 你的话直接发给它（/r 对 Router 说）`
+      return `▶ 单聊 ${header(view.ticket)}${view.ticket.readonly ? '（只读）' : ''} · 它在等你回答\n▶ Router ${counts(view)} · 你的话直接发给它（/r 对 Router 说）`
     case 'chatting':
-      return `▶ 单聊 ${header(view.ticket)}（${phaseWord(view.ticket)}）\n▶ Router ${counts(view)} · 你的话直接发给它（/r 对 Router 说 · /router 结束单聊）${more}`
+      return `▶ 单聊 ${header(view.ticket)}（${phaseTag(view.ticket)}）\n▶ Router ${counts(view)} · 你的话直接发给它（/r 对 Router 说 · /router 结束单聊）${more}`
     case 'none':
       return `▶ 对 Router 说 · ${counts(view)}${view.needsMe > 0 ? ' · /next 单聊下一个' : ''}${more}`
   }

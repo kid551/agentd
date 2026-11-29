@@ -35,6 +35,7 @@ import {
   nextTicket,
   overview,
   projectColor,
+  READONLY_BADGE,
   ROUTER_PROMPT,
   seconds,
   stateLook,
@@ -266,10 +267,10 @@ const TOOLS = [
 ]
 
 const COMMANDS = [
-  ['next', '单聊下一份等你处理的奏折，并把它的问题或交付再贴一次'],
-  ['ticket', '和某份奏折单聊：/ticket 12'],
+  ['next', '单聊下一个等你处理的 worker，并把它的问题或交付再贴一次'],
+  ['ticket', '和某个 worker 单聊：/ticket 12'],
   ['router', '结束单聊，你的话回到 Router'],
-  ['tickets', '打印奏折总览'],
+  ['tickets', '打印 worker 总览'],
   ['r', '单聊时，把这句话发给 Router 而不是 Worker：/r 你的话'],
   ['agentd', '守护进程：/agentd status | start | restart（换上新构建）'],
 ] as const
@@ -595,7 +596,7 @@ export const register: Register = on => {
         const how = r.data.ticket.readonly
           ? '，只读'
           : r.data.ticket.worktree
-            ? '，MR 奏折：在自己的 worktree 里做'
+            ? '，MR worker：在自己的 worktree 里做'
             : ''
         const note = r.data.note ? `${r.data.note}。` : ''
         return ok(`${header(r.data.ticket)} 已派出（${r.data.ticket.cwd}${how}）。${note}`)
@@ -705,7 +706,7 @@ export const register: Register = on => {
         return problem === null ? ok(`已转给 ${header(t)}。`) : fail(problem)
       }
       if (tool === 'open_mr') {
-        if (!t.worktree || !t.branch) return fail(`${header(t)} 不是 MR 奏折，没有 MR 可开。`)
+        if (!t.worktree || !t.branch) return fail(`${header(t)} 不是 MR worker，没有 MR 可开。`)
         if (t.state !== 'ready')
           return fail(`${header(t)} 处于「${phaseWord(t)}」，只有待审的能开 MR。`)
         // Record first, unlike a message: the Worker checks the record (mr_consent)
@@ -725,7 +726,9 @@ export const register: Register = on => {
           await refresh()
           return fail(
             `没送到 ${header(t)} 的 Worker：${sent.reason}。` +
-              (undone.ok ? '开 MR 已撤回，奏折仍待审。' : `开 MR 已记下但撤不回：${undone.reason}`),
+              (undone.ok
+                ? '开 MR 已撤回，worker 仍待审。'
+                : `开 MR 已记下但撤不回：${undone.reason}`),
           )
         }
         await refresh()
@@ -795,7 +798,7 @@ export const register: Register = on => {
       }
     }
     $.clock.every(POLL_MS, () => void kit?.poll())
-    void $.ui.open({ id: PANE, title: 'agentd 奏折' })
+    void $.ui.open({ id: PANE, title: 'agentd workers' })
     return started
   })
 
@@ -898,7 +901,7 @@ export const register: Register = on => {
     if (!kit) return { text: '这个会话不是 agentd Router。' }
     await kit.refresh()
     const t = nextTicket(await read($, tickets), (await read($, chat))?.ticket ?? null)
-    if (!t) return { text: '没有等你处理的奏折。' }
+    if (!t) return { text: '没有等你处理的 worker。' }
     await update($, chat, () => ({ ticket: t.id, isAuto: false }))
     return { text: card(t) }
   })
@@ -906,7 +909,7 @@ export const register: Register = on => {
   on('command.run', { command: 'ticket' }, async ($, e) => {
     if (!kit) return { text: '这个会话不是 agentd Router。' }
     const t = await kit.ticketById(Number(e.args.replace('#', '').trim()))
-    if (!t) return { text: `没有奏折 #${e.args.trim()}` }
+    if (!t) return { text: `没有 worker #${e.args.trim()}` }
     await update($, chat, () => ({ ticket: t.id, isAuto: false }))
     return { text: card(t) }
   })
@@ -1003,6 +1006,7 @@ export const register: Register = on => {
     // ticket chatted with is framed orange, as its card in the Pane. VS Code
     // has no jump to an older reply, so this marks where to look instead.
     const chatting = (await read($, chat))?.ticket ?? null
+    const isReadonly = (id: number): boolean => list.find(x => x.id === id)?.readonly === true
     // A ticket gone from the list (ended over a day ago) is history: grey.
     const tone = (id: number): string => {
       if (id === chatting) return 'claude'
@@ -1024,6 +1028,11 @@ export const register: Register = on => {
             {part.id === chatting && (
               <Text key={`c-${i}`} color="claude" bold size="caption">
                 ▶ 单聊中
+              </Text>
+            )}
+            {isReadonly(part.id) && (
+              <Text key={`ro-${i}`} color={READONLY_BADGE.color} bold size="caption">
+                {READONLY_BADGE.text}
               </Text>
             )}
             <Markdown key={`m-${i}`} text={part.text} />
@@ -1052,7 +1061,7 @@ export const register: Register = on => {
       )
     }
     const list = await read($, tickets)
-    if (list.length === 0) return <Text dimColor>还没有奏折。在下面告诉 Router 要做什么。</Text>
+    if (list.length === 0) return <Text dimColor>还没有 worker。在下面告诉 Router 要做什么。</Text>
     const chatting = (await read($, chat))?.ticket ?? null
     const confirming = await read($, confirmStop)
     const discarding = await read($, confirmDiscard)
@@ -1081,6 +1090,11 @@ export const register: Register = on => {
             <Text backgroundColor={look.color} color="inverseText" bold>
               {` #${t.id} `}
             </Text>
+            {t.readonly && (
+              <Text key={`ro-${t.id}`} color={READONLY_BADGE.color} bold dimColor={!isLive(t)}>
+                {READONLY_BADGE.text}
+              </Text>
+            )}
             <Text size="heading" bold dimColor={!isLive(t)}>
               {t.title}
             </Text>
@@ -1092,7 +1106,6 @@ export const register: Register = on => {
             <Text color={look.color}>
               {look.glyph} {phaseWord(t)}
             </Text>
-            {t.readonly && <Text color="subtle">只读</Text>}
             {t.worktree && t.branch && <Text color="subtle">⎇ {t.branch}</Text>}
             <Text dimColor>· {ago(now - t.updatedAt)}</Text>
             {t.id === chatting && (

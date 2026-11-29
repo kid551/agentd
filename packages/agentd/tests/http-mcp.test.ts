@@ -246,7 +246,7 @@ describe('HTTP API and the Worker MCP server, end to end', () => {
     await settle(daemon)
     const worker = mcp(client, 1)
     await worker.call('done', { outcome: 'ready', summary: '改好了' })
-    // Someone typed 【奏折 #1 开 MR】 into the Worker's session: agentd knows nothing.
+    // Someone typed 【agentd ticket #1 开 MR】 into the Worker's session: agentd knows nothing.
     const typed = (await worker.call('mr_consent', {}))?.content[0]?.text
     expect(typed).toContain('没有记下')
     expect(typed).toContain('不要调用 report')

@@ -213,7 +213,7 @@ describe('host plugin', () => {
       )
       await waitFor(() => router.inbox.some(m => m.mode === 'inject'))
       expect(router.inbox.find(m => m.mode === 'inject')?.message.content[0]?.text).toContain(
-        '奏折',
+        'worker',
       )
       await new Promise(r => setTimeout(r, 20))
       expect(unhandled).toEqual([])
@@ -257,7 +257,7 @@ describe('host plugin', () => {
       'superagent_mr_consent',
       'superagent_done',
     ])
-    expect(worker.sections[0]?.text).toContain('负责奏折 #1「修 bug」')
+    expect(worker.sections[0]?.text).toContain('负责 ticket #1「修 bug」')
     expect(worker.inbox[0]?.message.source).toMatchObject({
       kind: 'agent-message',
       senderSessionId: router.id,

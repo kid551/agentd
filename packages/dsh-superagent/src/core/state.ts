@@ -133,7 +133,7 @@ export type Transition = { ok: true; to: TicketState } | { ok: false; reason: st
 export function transition(state: TicketState, input: Input): Transition {
   const to = TABLE[input]?.[state]
   if (to === undefined)
-    return { ok: false, reason: `奏折处于「${STATE_WORDS[state]}」，不能 ${input}` }
+    return { ok: false, reason: `worker 处于「${STATE_WORDS[state]}」，不能 ${input}` }
   return { ok: true, to }
 }
 

@@ -186,7 +186,7 @@ function BoardPage({ nav }: { nav: Nav }): Node {
     h(
       'div',
       { className: 'sa-toolbar' },
-      h('h1', { className: 'sa-heading' }, 'Super-agent 奏折'),
+      h('h1', { className: 'sa-heading' }, 'Super-agent workers'),
       h(
         'button',
         {
@@ -208,14 +208,14 @@ function BoardPage({ nav }: { nav: Nav }): Node {
               className: 'sa-button',
               onClick: () => next.sessionId && nav.open(next.sessionId),
             },
-            `下一张待处理：#${next.id}`,
+            `下一个待处理：#${next.id}`,
           )
         : null,
     ),
     e !== undefined ? h('p', { className: 'sa-alert' }, e) : null,
     toast !== undefined ? h('p', { className: 'sa-toast', role: 'status' }, toast) : null,
     s !== undefined && s.tickets.length === 0
-      ? h('p', { className: 'sa-empty' }, '还没有奏折。打开 Router，告诉它要做什么。')
+      ? h('p', { className: 'sa-empty' }, '还没有 worker。打开 Router，告诉它要做什么。')
       : null,
     ...(s === undefined ? [] : groups(s.tickets)).map(g =>
       h(
@@ -290,7 +290,7 @@ function Band({ bandSessionId, nav }: { bandSessionId?: string; nav: Nav }): Nod
               if (next?.sessionId !== undefined) nav.open(next.sessionId)
             },
           },
-          '下一张',
+          '下一个',
         )
       : null,
   )
@@ -329,7 +329,7 @@ export function apply(ctx: ClientContext): void {
   const { slots } = ctx
   slots.inject('sidebar.panellist', () =>
     slots.register(
-      { name: 'sidebar.panellist', id: PANEL_ID, order: 5, label: 'Super-agent 奏折' },
+      { name: 'sidebar.panellist', id: PANEL_ID, order: 5, label: 'Super-agent workers' },
       BoardIcon,
     ),
   )

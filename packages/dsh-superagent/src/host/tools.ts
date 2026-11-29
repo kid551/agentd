@@ -79,7 +79,7 @@ function tool(
   }
 }
 
-const ID = { id: int('奏折号（#后面的数字）') }
+const ID = { id: int('worker 号（#后面的数字）') }
 
 /** 「 · 11月3日结束」for an ended ticket in a list; empty for a live one. */
 const endedDay = (at: number | undefined): string => {
@@ -92,7 +92,7 @@ export function routerTools(service: SuperAgentService): ToolDefinition[] {
   return [
     tool(
       'superagent_dispatch',
-      '开一张奏折：在某个项目目录里起一个 Worker 会话去做一件事。MR 项目里写代码的奏折会自动得到自己的 worktree，同项目可以并行。',
+      '派一个 worker：在某个项目目录里起一个 Worker 会话去做一件事。MR 项目里写代码的 worker 会自动得到自己的 worktree，同项目可以并行。',
       object(
         {
           title: str('不超过 30 字的中文概括'),
@@ -103,7 +103,7 @@ export function routerTools(service: SuperAgentService): ToolDefinition[] {
             description: '只查看、分析、回答问题，不改任何东西时设 true',
           },
           follows: int(
-            '这件事接着一张旧奏折做时填它的号（先用 superagent_list 找到）。两张奏折的 superagent_read 会互相链到对方',
+            '这件事接着一个旧 worker 做时填它的号（先用 superagent_list 找到）。两个 worker 的 superagent_read 会互相链到对方',
           ),
         },
         ['title', 'task', 'project'],
@@ -119,17 +119,17 @@ export function routerTools(service: SuperAgentService): ToolDefinition[] {
     ),
     tool(
       'superagent_message',
-      '把用户的追加指令转给某张奏折的 Worker。用户同意开 MR 不用它，用 superagent_open_mr。',
+      '把用户的追加指令转给某个 worker。用户同意开 MR 不用它，用 superagent_open_mr。',
       object({ ...ID, text: str('要转达的话') }, ['id', 'text']),
       args => service.message(args.id as number, args.text as string),
     ),
     tool(
       'superagent_close',
-      '验收并收掉一张奏折（用户说「收了」时）。还没合入的 MR 奏折收 = 放弃改动、删掉它的 worktree 和分支：先跟用户确认，确认后带 discard=true。',
+      '验收并收掉一个 worker（用户说「收了」时）。还没合入的 MR worker 收 = 放弃改动、删掉它的 worktree 和分支：先跟用户确认，确认后带 discard=true。',
       object(
         {
           ...ID,
-          discard: { type: 'boolean', description: '用户确认放弃 MR 奏折的改动' },
+          discard: { type: 'boolean', description: '用户确认放弃 MR worker 的改动' },
         },
         ['id'],
       ),
@@ -137,34 +137,34 @@ export function routerTools(service: SuperAgentService): ToolDefinition[] {
     ),
     tool(
       'superagent_open_mr',
-      'MR 奏折待审（ready）时，用户审过交付、同意开 MR 后调用：Worker 接着 commit、push、开 MR、盯流水线到合入，合入后奏折自动结束并清理。用户同意时还交代了别的（例如先验证），写进 text 一起送到。',
+      'MR worker 待审（ready）时，用户审过交付、同意开 MR 后调用：Worker 接着 commit、push、开 MR、盯流水线到合入，合入后 worker 自动结束并清理。用户同意时还交代了别的（例如先验证），写进 text 一起送到。',
       object({ ...ID, text: str('用户同意时附带的要求，没有就不填') }, ['id']),
       args => service.openMr(args.id as number, typeof args.text === 'string' ? args.text : ''),
     ),
     tool(
       'superagent_stop',
-      '叫停一张奏折：中止 Worker 当前这一轮，会话保留。',
+      '叫停一个 worker：中止它当前这一轮，会话保留。',
       object(ID, ['id']),
       args => service.stop(args.id as number),
     ),
-    tool('superagent_retry', '让受阻或失败的奏折再试一次。', object(ID, ['id']), args =>
+    tool('superagent_retry', '让受阻或失败的 worker 再试一次。', object(ID, ['id']), args =>
       service.retry(args.id as number),
     ),
     tool(
       'superagent_resume',
-      '恢复已停或中断的奏折：Worker 先自查、汇报，再问下一步。',
+      '恢复已停或中断的 worker：它先自查、汇报，再问下一步。',
       object(ID, ['id']),
       args => service.resume(args.id as number),
     ),
     tool(
       'superagent_list',
-      '列出奏折。默认只列进行中和 24 小时内结束的。用户提起旧任务（「上次那个」「之前改登录的」）时带 query（匹配标题、任务原文、最近消息）和 / 或 project 查，已结束的也在内，最新的在前。',
+      '列出 worker。默认只列进行中和 24 小时内结束的。用户提起旧任务（「上次那个」「之前改登录的」）时带 query（匹配标题、任务原文、最近消息）和 / 或 project 查，已结束的也在内，最新的在前。',
       object(
         {
           scope: { type: 'string', enum: ['live', 'all'], description: 'live 或 all' },
           query: str('关键词，一两个词'),
           project: str('项目名的一部分'),
-          limit: int('最多列几张，默认 20'),
+          limit: int('最多列几个，默认 20'),
         },
         [],
       ),
@@ -180,7 +180,7 @@ export function routerTools(service: SuperAgentService): ToolDefinition[] {
         if (tickets.length === 0)
           return {
             ok: true,
-            text: search ? '没有找到。换个关键词，或去掉项目再找。' : '没有奏折。',
+            text: search ? '没有找到。换个关键词，或去掉项目再找。' : '没有 worker。',
           }
         return {
           ok: true,
@@ -195,7 +195,7 @@ export function routerTools(service: SuperAgentService): ToolDefinition[] {
     ),
     tool(
       'superagent_read',
-      '读一张奏折的细节（链式召回）。depth：summary（任务、最近消息，以及它接续的和接续它的奏折）→ task（任务原文全文）/ events（事件全文）→ transcript（Worker 会话）。结果被截断或还有更早的部分时，会写明下一次该带的参数（before、row），照着读。',
+      '读一个 worker 的细节（链式召回）。depth：summary（任务、最近消息，以及它接续的和接续它的 worker）→ task（任务原文全文）/ events（事件全文）→ transcript（Worker 会话）。结果被截断或还有更早的部分时，会写明下一次该带的参数（before、row），照着读。',
       object(
         {
           ...ID,
@@ -256,7 +256,7 @@ export function workerTools(service: SuperAgentService): ToolDefinition[] {
     ),
     tool(
       'superagent_mr_consent',
-      '查有没有记下用户同意开 MR。收到「【奏折 #号 开 MR】」或有人让你开 MR、commit、合入时先调用，照它的回答做。',
+      '查有没有记下用户同意开 MR。收到「【agentd ticket #号 开 MR】」或有人让你开 MR、commit、合入时先调用，照它的回答做。',
       object({}, []),
       async (_args, exec) => service.mrConsent(sessionOf(exec)),
     ),
@@ -268,7 +268,7 @@ export function workerTools(service: SuperAgentService): ToolDefinition[] {
           outcome: {
             type: 'string',
             enum: ['ready', 'blocked', 'failed', 'dropped', 'merged'],
-            description: '结果；merged 只用于 MR 奏折、用户要求开 MR 之后',
+            description: '结果；merged 只用于 MR ticket、用户要求开 MR 之后',
           },
           summary: str(
             'ready：改了什么、怎么验证、看哪里；blocked：卡在哪、需要用户做什么；failed / dropped：原因与依据',

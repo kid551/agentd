@@ -244,7 +244,7 @@ export class Daemon {
     const ticket = this.store.ticket(ticketId)
     if (!ticket) return { ok: false, reason: `没有 ticket #${ticketId}`, ticket: null }
     if (!ticket.worktreePath)
-      return { ok: false, reason: `#${ticketId} 不是 MR 奏折，没有 MR 可开`, ticket }
+      return { ok: false, reason: `#${ticketId} 不是 MR worker，没有 MR 可开`, ticket }
     const moved = this.store.tx(() => {
       const applied = this.store.apply(ticketId, 'open_mr', 'you', { text: '开 MR' })
       if (applied.ok) this.store.setMrOpened(ticketId)

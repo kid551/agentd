@@ -117,7 +117,7 @@ describe('dispatch', () => {
     expect(t?.state).toBe('working')
     const s = workers.sessions.get(t?.sessionId as string)
     expect(s?.cwd).toBe(alpha)
-    expect(s?.inbox[0]?.text).toContain('【superagent 奏折 #1】修 bug')
+    expect(s?.inbox[0]?.text).toContain('【superagent ticket #1】修 bug')
     expect(s?.inbox[0]?.mode).toBe('followup')
   })
 
@@ -166,7 +166,7 @@ describe('routing', () => {
     expect((await service.message(1, '顺便加测试')).ok).toBe(true)
     const inbox = workers.sessions.get(sessionOf(1))?.inbox
     expect(inbox?.at(-1)).toEqual({
-      text: '【superagent 奏折 #1 追加指令】顺便加测试',
+      text: '【superagent ticket #1 追加指令】顺便加测试',
       mode: 'steer',
     })
     workers.unreachable.add(sessionOf(1))
@@ -232,7 +232,7 @@ describe('batching to the Router', () => {
     await service.flush()
     expect(router.delivered).toHaveLength(1)
     const text = router.delivered[0] as string
-    expect(text).toContain('当前奏折总览')
+    expect(text).toContain('当前 worker 总览')
     expect(text).toContain('[superagent] 2 条新事件')
     expect(text).toContain('此前进展：找到根因了')
     clock += 5_000
@@ -260,7 +260,7 @@ describe('batching to the Router', () => {
     await service.done(sessionOf(2), 'ready', '好了')
     clock += 5_000
     await service.flush()
-    expect(router.delivered[1]).toContain('当前奏折总览')
+    expect(router.delivered[1]).toContain('当前 worker 总览')
   })
 })
 
@@ -343,7 +343,9 @@ describe('MR tickets', () => {
     const t = await handedBack()
     expect((await service.done(t.sessionId!, 'merged', 'x')).ok).toBe(false)
     expect((await service.openMr(1)).ok).toBe(true)
-    expect(workers.sessions.get(t.sessionId!)?.inbox.at(-1)?.text).toContain('【奏折 #1 开 MR】')
+    expect(workers.sessions.get(t.sessionId!)?.inbox.at(-1)?.text).toContain(
+      '【agentd ticket #1 开 MR】',
+    )
     expect(service.board.get(1)).toMatchObject({ state: 'working', mrOpened: true })
     lanes.remote.add(t.branch!)
     const early = await service.done(t.sessionId!, 'merged', 'MR !3')
@@ -371,7 +373,7 @@ describe('MR tickets', () => {
     const t = await handedBack()
     expect((await service.openMr(1, '先在 k8s-0 验证')).ok).toBe(true)
     const text = workers.sessions.get(t.sessionId!)?.inbox.at(-1)?.text
-    expect(text).toContain('【奏折 #1 开 MR】')
+    expect(text).toContain('【agentd ticket #1 开 MR】')
     expect(text).toContain('用户另外交代：先在 k8s-0 验证')
     expect(service.board.get(1)).toMatchObject({ state: 'working', mrOpened: true })
   })
@@ -442,7 +444,7 @@ describe('chain of recall', () => {
     expect(service.board.get(2)?.follows).toBe(1)
     const slip = await service.dispatch({ title: '别的', task: 'p', project: 'beta', follows: 99 })
     expect(slip).toMatchObject({ ok: true })
-    expect(slip.text).toContain('没有奏折 #99，没记接续关系')
+    expect(slip.text).toContain('没有 worker #99，没记接续关系')
     expect(service.board.get(3)?.follows).toBeUndefined()
 
     expect((await service.read(2, 'summary')).text).toContain(
