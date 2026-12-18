@@ -281,6 +281,7 @@ node packages/agentd/dist/agentd.mjs dispatch memos "加搜索框" "给列表加
   <li><b>mod 的写法限制。</b>引擎静态分析 mod：不能把 <code>$</code> 作为参数传递，<code>atom</code> 的 plugin 名必须是字面量，同一事件不能注册两个无 matcher 的钩子，命令名不能与内置命令重名。</li>
   <li><b>transcript 一条的号是它在文件里的字节偏移。</b>Claude Code 的会话 jsonl 只追加不改写，所以偏移稳定：<code>row=</code> 直接定位到那一行读，不用扫全文件。<code>before=</code> 从那个偏移往前、每次 1 MB 倒着读，凑够一页为止，不再受旧版「只看最后 1 MB」的限制。单行比 1 MB 还长的（巨大的工具结果）整行跳过，这种行本来也不显示文字。偏移不是行首时，<code>row=</code> 返回 404。</li>
   <li><b><code>follows</code> 写错不挡派工。</b>写了一个不存在的号，worker 照样派出，只是不记接续关系；返回里附一句「没有 ticket #N，没记接续关系」让 Router 知道。<code>follows_id</code> 列没有加外键：派工时已经核对过，worker 也从不删除，而且 SQLite 里被外键用到的列以后再也删不掉。</li>
+  <li><b>一个 worker 同时只能有一个未结束的后续。</b>带 <code>follows</code> 派工时，如果那个旧 worker 已经有一个没收、没叫停的后续，就拒绝派工（HTTP 409，body 带 <code>follower: { id, state }</code>），reason 叫 Router 改给那个后续发 message。这样两轮对话或两个 Router 都觉得「该推进下一步」时，不会派出两个一样的后续。查后续和插入新 ticket 在同一个 <code>BEGIN IMMEDIATE</code> 事务里完成。后续已经 done 或 stopped 的不算冲突，可以再派。不带 <code>follows</code> 的派工不做去重。</li>
   <li><b><code>find</code> 是 LIKE 扫表。</b>一个 worker 对应一件你交代的事，表很小，建索引不划算。<code>%</code> 和 <code>_</code> 按普通字符匹配。</li>
   <li><b>新插件配旧守护进程照样能读。</b>events 和 transcript 的返回从数组改成了 <code>{ events|rows, more }</code>。插件遇到旧守护进程回的数组照常显示，只是没有「更早还有」这一行。<code>find</code> 和 <code>row=</code> 需要新守护进程，碰到旧的会报「没有 GET …」，<code>/agentd restart</code> 换上新构建就好。</li>
   <li><b>直通的提示文案。</b>直通时引擎会显示一行「Prompt dropped by a hook: 已直通 #12 …」。这是引擎对 <code>{ drop }</code> 的固定前缀，不是出错。</li>
@@ -351,7 +352,7 @@ claude plugin test .  # mod 的测试：引擎替身 + 假守护进程</code></p
 POST /shutdown                   守护进程退出（插件 /agentd restart 用）
 GET  /projects                   POST /projects/rescan
 GET  /tickets?state=open|needs_me|recent|all
-POST /tickets                    { project, title, prompt, readonly?, model?, follows? }  follows 不存在时照样派，note 里说明
+POST /tickets                    { project, title, prompt, readonly?, model?, follows? }  follows 不存在时照样派，note 里说明；已有未结束后续时 409 + follower
 GET  /tickets/search?q=&amp;project=&amp;limit=   历史 worker（含已结束），最新在前，limit ≤100
 GET  /tickets/:id                → ticket + prompt + follows（它接续的）+ followers（接续它的），后两者是 { id, title, project, state }
 GET  /tickets/:id/events?limit=&amp;before=事件id        → { events, more }

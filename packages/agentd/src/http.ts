@@ -150,7 +150,8 @@ export function routes(daemon: Daemon, shutdown?: () => void): [string, RegExp, 
           ...(Number.isInteger(follows) && follows > 0 ? { follows } : {}),
           ...(typeof body.model === 'string' && body.model ? { model: body.model } : {}),
         })
-        return result.ok ? { status: 201, body: result } : { status: 422, body: result }
+        if (result.ok) return { status: 201, body: result }
+        return { status: 'follower' in result ? 409 : 422, body: result }
       },
     ],
     [

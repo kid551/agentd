@@ -1001,19 +1001,42 @@ var Daemon = class {
 				resolve: resolved
 			};
 		}
-		const follows = input.follows !== void 0 && this.store.ticket(input.follows) ? input.follows : void 0;
-		const followNote = input.follows !== void 0 && follows === void 0 ? `没有 ticket #${input.follows}，没记接续关系` : void 0;
 		const readonly = input.readonly === true;
 		const lane = readonly ? { worktree: false } : this.wantsLane(resolved.project.path);
-		const ticket = this.store.createTicket({
-			title: input.title.trim().slice(0, 60),
-			project: resolved.project,
-			prompt: input.prompt,
-			model: input.model ?? this.config.worker.model,
-			worktree: lane.worktree,
-			readonly,
-			...follows === void 0 ? {} : { followsId: follows }
+		const made = this.store.tx(() => {
+			const follows = input.follows !== void 0 && this.store.ticket(input.follows) ? input.follows : void 0;
+			const open = follows === void 0 ? null : this.store.openFollowerOf(follows);
+			if (open) return {
+				ok: false,
+				open
+			};
+			return {
+				ok: true,
+				ticket: this.store.createTicket({
+					title: input.title.trim().slice(0, 60),
+					project: resolved.project,
+					prompt: input.prompt,
+					model: input.model ?? this.config.worker.model,
+					worktree: lane.worktree,
+					readonly,
+					...follows === void 0 ? {} : { followsId: follows }
+				}),
+				unlinked: input.follows !== void 0 && follows === void 0
+			};
 		});
+		if (!made.ok) {
+			const { id, state } = made.open;
+			return {
+				ok: false,
+				reason: `#${input.follows} 已有进行中的后续 #${id}（状态 ${state}），请给 #${id} 发消息或先收掉它`,
+				follower: {
+					id,
+					state
+				}
+			};
+		}
+		const { ticket } = made;
+		const followNote = made.unlinked ? `没有 ticket #${input.follows}，没记接续关系` : void 0;
 		if (lane.note) this.log(`ticket #${ticket.id}: ${lane.note}`);
 		this.changed();
 		this.tick();
@@ -1825,11 +1848,12 @@ function routes(daemon, shutdown) {
 					...Number.isInteger(follows) && follows > 0 ? { follows } : {},
 					...typeof body.model === "string" && body.model ? { model: body.model } : {}
 				});
-				return result.ok ? {
+				if (result.ok) return {
 					status: 201,
 					body: result
-				} : {
-					status: 422,
+				};
+				return {
+					status: "follower" in result ? 409 : 422,
 					body: result
 				};
 			}
@@ -2404,6 +2428,11 @@ var Store = class {
 	/** The tickets that carry this one on, oldest first. */
 	followersOf(id) {
 		return this.rows("WHERE t.follows_id = ?", [id]);
+	}
+	/** The oldest follow-up of this ticket that has not ended, if any. */
+	openFollowerOf(id) {
+		const ended = ENDED.map((s) => `'${s}'`).join(", ");
+		return this.rows(`WHERE t.follows_id = ? AND t.state NOT IN (${ended})`, [id])[0] ?? null;
 	}
 	ticketsInState(states) {
 		const marks = states.map(() => "?").join(", ");

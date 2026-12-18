@@ -32,6 +32,39 @@ describe('dispatch', () => {
     expect(store.listTickets('all')).toHaveLength(0)
   })
 
+  test('a follow-up is refused while the ticket it follows has one open, naming that one', () => {
+    const { daemon, store } = world()
+    daemon.dispatch({ project: 'memos', title: '修登录', prompt: 'p' })
+    expect(daemon.dispatch({ project: 'memos', title: '第二轮', prompt: 'p', follows: 1 }).ok).toBe(
+      true,
+    )
+    const again = daemon.dispatch({ project: 'acme', title: '第二轮', prompt: 'p', follows: 1 })
+    expect(again).toMatchObject({ ok: false, follower: { id: 2, state: 'queued' } })
+    expect(again.ok === false && again.reason).toContain('#1 已有进行中的后续 #2（状态 queued）')
+    expect(store.listTickets('all')).toHaveLength(2)
+  })
+
+  test('a follow-up that ended, done or stopped, leaves room for a new one', () => {
+    const { daemon, store } = world()
+    daemon.dispatch({ project: 'memos', title: '修登录', prompt: 'p' })
+    daemon.dispatch({ project: 'memos', title: '第二轮', prompt: 'p', follows: 1 })
+    store.apply(2, 'close', 'you')
+    const third = daemon.dispatch({ project: 'memos', title: '重做', prompt: 'p', follows: 1 })
+    expect(third.ok && third.ticket).toMatchObject({ id: 3, followsId: 1 })
+    store.apply(3, 'stop', 'you')
+    const fourth = daemon.dispatch({ project: 'memos', title: '换方向', prompt: 'p', follows: 1 })
+    expect(fourth.ok && fourth.ticket).toMatchObject({ id: 4, followsId: 1 })
+  })
+
+  test('follows naming no ticket still goes out unlinked; no follows is never refused', () => {
+    const { daemon } = world()
+    const slip = daemon.dispatch({ project: 'memos', title: 'a', prompt: 'p', follows: 99 })
+    expect(slip).toMatchObject({ ok: true, ticket: { followsId: null } })
+    expect(slip.ok && slip.note).toContain('没有 ticket #99')
+    daemon.dispatch({ project: 'memos', title: 'b', prompt: 'p', follows: 1 })
+    expect(daemon.dispatch({ project: 'memos', title: 'b', prompt: 'p' }).ok).toBe(true)
+  })
+
   test('a model given for one ticket reaches its Worker', async () => {
     const { daemon, runtime } = world()
     daemon.dispatch({ project: 'memos', title: 't', prompt: 'p', model: 'sonnet' })

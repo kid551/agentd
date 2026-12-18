@@ -176,6 +176,14 @@ describe('HTTP API and the Worker MCP server, end to end', () => {
     expect(slip.data.ok).toBe(true)
     expect(slip.data.ticket.followsId).toBeNull()
     expect(slip.data.note).toContain('没有 ticket #99')
+    const twice = await client.post<{ ok: boolean; reason: string }>('/tickets', {
+      project: 'memos',
+      title: '修登录第二轮',
+      prompt: '接着改',
+      follows: 1,
+    })
+    expect(twice.status).toBe(409)
+    expect(twice.data.reason).toContain('#1 已有进行中的后续 #2')
 
     type Brief = { id: number; title: string; state: string }
     const first = await client.get<{ follows: Brief | null; followers: Brief[] }>('/tickets/1')

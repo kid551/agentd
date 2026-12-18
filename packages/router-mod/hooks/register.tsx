@@ -147,7 +147,7 @@ const TOOLS = [
         follows: {
           type: 'number',
           description:
-            '这件事接着一张旧 ticket 做时填它的号（先用 find 找到）。两张 ticket 的 read 会互相链到对方',
+            '这件事接着一张旧 ticket 做时填它的号（先用 find 找到）。两张 ticket 的 read 会互相链到对方。那张旧 ticket 已有未结束的后续时会被拒，返回那张后续的号：改给它发 message，不要再派',
         },
       },
       required: ['project', 'title', 'prompt'],

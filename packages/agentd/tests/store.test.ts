@@ -494,6 +494,19 @@ describe('recall', () => {
     expect(store.followersOf(b)).toEqual([])
   })
 
+  test('the open follower is the oldest follow-up not yet done or stopped', () => {
+    const store = fresh()
+    const a = make(store, '登录重试')
+    expect(store.openFollowerOf(a)).toBeNull()
+    const b = make(store, '第二轮', { followsId: a })
+    const c = make(store, '补测试', { followsId: a })
+    expect(store.openFollowerOf(a)?.id).toBe(b)
+    store.apply(b, 'close', 'you')
+    expect(store.openFollowerOf(a)?.id).toBe(c)
+    store.apply(c, 'stop', 'you')
+    expect(store.openFollowerOf(a)).toBeNull()
+  })
+
   test('search finds ended tickets too, by title, task or latest message, newest first', () => {
     const store = fresh()
     const other = { id: 'acme-flutter', path: '/r/acme-flutter', root: '/r' }

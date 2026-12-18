@@ -28,6 +28,7 @@ import {
   type Outcome,
   type Project,
   type ResolveResult,
+  type TicketState,
   type TicketView,
   type TranscriptPage,
   type TranscriptRow,
@@ -53,6 +54,8 @@ export type DispatchResult =
   /** `note`: why a project set to mr took the ticket in its own folder. */
   | { ok: true; ticket: TicketView; note?: string }
   | { ok: false; reason: string; resolve: ResolveResult }
+  /** `follower`: the ticket named by follows already has this follow-up open. */
+  | { ok: false; reason: string; follower: { id: number; state: TicketState } }
 
 export type AnswerWait = { answered: boolean; answer: string | null; withdrawn: boolean }
 
@@ -122,26 +125,43 @@ export class Daemon {
           : `没有叫「${input.project}」的项目。${names ? `相近的有：${names}。` : ''}请问用户。`
       return { ok: false, reason, resolve: resolved }
     }
-    // A follows naming no ticket is a slip in the Router's recall: the task
-    // itself is fine, so it goes out without the link and the Router is told.
-    const follows =
-      input.follows !== undefined && this.store.ticket(input.follows) ? input.follows : undefined
-    const followNote =
-      input.follows !== undefined && follows === undefined
-        ? `没有 ticket #${input.follows}，没记接续关系`
-        : undefined
     const readonly = input.readonly === true
     const lane = readonly ? { worktree: false } : this.wantsLane(resolved.project.path)
-    const ticket = this.store.createTicket({
-      title: input.title.trim().slice(0, 60),
-      project: resolved.project,
-      prompt: input.prompt,
-      model: input.model ?? this.config.worker.model,
-      // A writing ticket in an MR project gets its own lane; nothing else does.
-      worktree: lane.worktree,
-      readonly,
-      ...(follows === undefined ? {} : { followsId: follows }),
+    // Checked and inserted in one transaction, so two Routers that both judge
+    // it time for the next step cannot both carry the same ticket on.
+    const made = this.store.tx(() => {
+      // A follows naming no ticket is a slip in the Router's recall: the task
+      // itself is fine, so it goes out without the link and the Router is told.
+      const follows =
+        input.follows !== undefined && this.store.ticket(input.follows) ? input.follows : undefined
+      const open = follows === undefined ? null : this.store.openFollowerOf(follows)
+      if (open) return { ok: false as const, open }
+      const ticket = this.store.createTicket({
+        title: input.title.trim().slice(0, 60),
+        project: resolved.project,
+        prompt: input.prompt,
+        model: input.model ?? this.config.worker.model,
+        // A writing ticket in an MR project gets its own lane; nothing else does.
+        worktree: lane.worktree,
+        readonly,
+        ...(follows === undefined ? {} : { followsId: follows }),
+      })
+      return {
+        ok: true as const,
+        ticket,
+        unlinked: input.follows !== undefined && follows === undefined,
+      }
     })
+    if (!made.ok) {
+      const { id, state } = made.open
+      return {
+        ok: false,
+        reason: `#${input.follows} 已有进行中的后续 #${id}（状态 ${state}），请给 #${id} 发消息或先收掉它`,
+        follower: { id, state },
+      }
+    }
+    const { ticket } = made
+    const followNote = made.unlinked ? `没有 ticket #${input.follows}，没记接续关系` : undefined
     if (lane.note) this.log(`ticket #${ticket.id}: ${lane.note}`)
     this.changed()
     void this.tick()

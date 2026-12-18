@@ -390,6 +390,12 @@ export class Store {
     return this.rows('WHERE t.follows_id = ?', [id])
   }
 
+  /** The oldest follow-up of this ticket that has not ended, if any. */
+  openFollowerOf(id: number): TicketView | null {
+    const ended = ENDED.map(s => `'${s}'`).join(', ')
+    return this.rows(`WHERE t.follows_id = ? AND t.state NOT IN (${ended})`, [id])[0] ?? null
+  }
+
   ticketsInState(states: readonly TicketState[]): TicketView[] {
     const marks = states.map(() => '?').join(', ')
     return this.rows(`WHERE state IN (${marks})`, [...states])
