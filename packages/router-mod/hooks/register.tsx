@@ -31,13 +31,15 @@ import {
   LINK,
   isLong,
   mentionDepth,
+  moveLine,
   nextAsking,
   nextTicket,
   overview,
   projectColor,
+  QUIET_MS,
   READONLY_BADGE,
   ROUTER_PROMPT,
-  seconds,
+  rowText,
   stateLook,
   openMrMessage,
   phaseWord,
@@ -123,7 +125,6 @@ const PERSON = new Set(['composer', 'sdk', 'bridge'])
 const BATCH_IDLE_MS = 1500
 const POLL_MS = 2000
 /** A working Worker silent this long is flagged on its card. */
-const QUIET_MS = 5 * 60_000
 const WORKING = '进行中'
 const REFRESH_MS = 10_000
 
@@ -1145,17 +1146,23 @@ export const register: Register = on => {
     // the message, which is whole.
     const moveOf = (t: TicketLite) =>
       t.state === 'working' ? live.find(x => x.ticketId === t.id) : undefined
+    // What a working card's 复制 adds under its message: its live lines and age.
+    const liveOf = (t: TicketLite) => {
+      const a = moveOf(t)
+      return a ? { lines: a.lines, at: a.at } : undefined
+    }
     // How long ago it last moved: dim, or the warning colour once quiet for minutes.
+    const lastMoveLine = (t: TicketLite): string | null => {
+      const at = moveOf(t)?.at
+      return at === undefined || at === null ? null : moveLine(at, now)
+    }
     const lastMove = (t: TicketLite) => {
       const at = moveOf(t)?.at
       if (at === undefined || at === null) return null
-      const quiet = now - at
-      const isQuiet = quiet >= QUIET_MS
+      const isQuiet = now - at >= QUIET_MS
       return (
         <Text size="caption" color={isQuiet ? 'warning' : undefined} dimColor={!isQuiet}>
-          {isQuiet
-            ? `⚠ 已 ${Math.floor(quiet / 60_000)} 分钟没有新动作`
-            : `● 最近动作 ${seconds(quiet)}`}
+          {moveLine(at, now)}
         </Text>
       )
     }
@@ -1209,6 +1216,14 @@ export const register: Register = on => {
         {textLink(key, label, onPress, dimColor)}
       </Box>
     )
+
+    // The VS Code webview draws a Pane unselectable and a mod cannot style it,
+    // so every piece of the panel's text has a 复制 that puts it on the clipboard.
+    const copyLink = (t: TicketLite, text: string) =>
+      textLink(`copy-${t.id}`, '复制', async press => {
+        const r = await $.ui.copy({ text, surface: press.surface })
+        $.ui.toast(r.isCopied ? `已复制 ${header(t)}` : `没能复制（${r.reason}）`)
+      })
 
     // A message surely past FOLD_ROWS rows folds to them; a new message folds again,
     // since a card unfolds on the message it showed. Questions never fold: the
@@ -1321,10 +1336,7 @@ export const register: Register = on => {
       ].filter(Boolean)
       // Rare or risky: dim until the pointer or the focus is on them.
       const links = [
-        textLink(`copy-${t.id}`, '复制', async press => {
-          const r = await $.ui.copy({ text: cardText(t), surface: press.surface })
-          $.ui.toast(r.isCopied ? `已复制 ${header(t)}` : `没能复制（${r.reason}）`)
-        }),
+        copyLink(t, cardText(t, liveOf(t), now)),
         t.worktree && t.branch
           ? textLink(
               `discard-${t.id}`,
@@ -1393,9 +1405,30 @@ export const register: Register = on => {
       )
     }
 
+    // Everything the Pane shows, in the order it shows it, for 复制全部.
+    const shownText = (t: TicketLite, group: string): string =>
+      isBrief && group === WORKING && isLive(t)
+        ? rowText(t, lastMoveLine(t))
+        : !isLive(t)
+          ? rowText(t)
+          : cardText(t, liveOf(t), now)
+    const allText = (): string =>
+      groups
+        .filter(([, , rows]) => rows.length > 0)
+        .map(([title, , rows, total]) =>
+          [`▍${title} ${total || rows.length}`, ...rows.map(t => shownText(t, title))].join('\n\n'),
+        )
+        .join('\n\n')
+
     // Groups stand further apart than the cards within one.
     return (
       <Box flexDirection="column" gap={2}>
+        <Box flexDirection="row" justifyContent="flex-end">
+          {textLink('copy-all', '复制全部', async press => {
+            const r = await $.ui.copy({ text: allText(), surface: press.surface })
+            $.ui.toast(r.isCopied ? '已复制面板全部文字' : `没能复制（${r.reason}）`)
+          })}
+        </Box>
         {groups
           .filter(([, , rows]) => rows.length > 0)
           .map(([title, tone, rows, total]) => (
@@ -1417,6 +1450,7 @@ export const register: Register = on => {
                 isBrief && title === WORKING && isLive(t) ? (
                   <Box key={`t-${t.id}`} flexDirection="column" paddingX={1}>
                     {head(t, [
+                      copyLink(t, rowText(t, lastMoveLine(t))),
                       dotLink(
                         `chat-${t.id}`,
                         t.id === chatting ? '单聊中' : '单聊',
@@ -1430,22 +1464,20 @@ export const register: Register = on => {
                 ) : // An ended ticket is a line of history, not a card to act on.
                 !isLive(t) ? (
                   <Box key={`t-${t.id}`} flexDirection="column" paddingX={1}>
-                    {head(
-                      t,
-                      t.workerSessionId && [
-                        dotLink(`open-${t.id}`, '打开', () => kit?.open(t)),
-                        t.state === 'stopped' && t.workerBgId && (
-                          <Button
-                            key={`resume-${t.id}`}
-                            label="恢复"
-                            onPress={async () => {
-                              const r = await kit?.runTool('resume', { ticket: t.id })
-                              if (r) $.ui.toast('result' in r ? r.result : r.deny)
-                            }}
-                          />
-                        ),
-                      ],
-                    )}
+                    {head(t, [
+                      copyLink(t, rowText(t)),
+                      t.workerSessionId && dotLink(`open-${t.id}`, '打开', () => kit?.open(t)),
+                      t.state === 'stopped' && t.workerBgId && (
+                        <Button
+                          key={`resume-${t.id}`}
+                          label="恢复"
+                          onPress={async () => {
+                            const r = await kit?.runTool('resume', { ticket: t.id })
+                            if (r) $.ui.toast('result' in r ? r.result : r.deny)
+                          }}
+                        />
+                      ),
+                    ])}
                   </Box>
                 ) : (
                   <Box
