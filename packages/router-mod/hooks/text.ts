@@ -138,6 +138,17 @@ export function ago(ms: number): string {
 export const seconds = (ms: number): string =>
   ms < 60_000 ? `${Math.max(0, Math.floor(ms / 1000))} 秒前` : ago(ms)
 
+/** A working Worker silent this long is flagged on its card. */
+export const QUIET_MS = 5 * 60_000
+
+/** The line under a working card's live lines: how long ago it moved, or a warning once quiet. */
+export function moveLine(at: number, now: number): string {
+  const quiet = now - at
+  return quiet >= QUIET_MS
+    ? `⚠ 已 ${Math.floor(quiet / 60_000)} 分钟没有新动作`
+    : `● 最近动作 ${seconds(quiet)}`
+}
+
 export const header = (t: { id: number; project: string; title: string }): string =>
   `#${t.id} · ${t.project} · ${t.title}`
 
@@ -352,21 +363,36 @@ export function isLong(text: string, columns: number): boolean {
   return rows > FOLD_ROWS
 }
 
+/** A working Worker's last lines and when the newest was written, for its 复制. */
+export type LiveLines = { lines: string[]; at: number | null }
+
 /**
  * What a Pane card's 复制 puts on the clipboard: the words the card shows,
  * the message as its markdown source. The VS Code webview draws a Pane
  * unselectable, and a mod cannot style it, so this stands in for a selection.
  */
-export function cardText(t: TicketLite): string {
+export function cardText(t: TicketLite, live?: LiveLines, now?: number): string {
   const title = `${header(t)}（${phaseTag(t)}）`
-  if (t.question) {
-    const options =
-      t.options && t.options.length > 0 && !t.isPermission ? `\n可选：${t.options.join(' · ')}` : ''
-    return `${title}\n\n${t.isPermission ? '它要权限' : '它在问你'}：\n${t.question}${options}`
-  }
-  if (!t.lastReport) return title
-  const answer = t.lastAnswer ? `\n你答：${t.lastAnswer}` : ''
-  return `${title}\n\n${t.state === 'ready' ? '交付说明' : '最近消息'}：\n${t.lastReport}${answer}`
+  const head = t.question
+    ? `${title}\n\n${t.isPermission ? '它要权限' : '它在问你'}：\n${t.question}${
+        t.options && t.options.length > 0 && !t.isPermission
+          ? `\n可选：${t.options.join(' · ')}`
+          : ''
+      }`
+    : t.lastReport
+      ? `${title}\n\n${t.state === 'ready' ? '交付说明' : '最近消息'}：\n${t.lastReport}${
+          t.lastAnswer ? `\n你答：${t.lastAnswer}` : ''
+        }`
+      : title
+  if (!live || live.lines.length === 0) return head
+  const move = live.at !== null && now !== undefined ? `\n${moveLine(live.at, now)}` : ''
+  return `${head}\n\n实时动作：\n${live.lines.join('\n')}${move}`
+}
+
+/** A row that shows only its head (an ended ticket, or a brief working one). */
+export function rowText(t: TicketLite, move?: string | null): string {
+  const title = `${header(t)}（${phaseTag(t)}）`
+  return move ? `${title}\n${move}` : title
 }
 
 /** The Router's counts, the same in every mode so a chat never hides them. */

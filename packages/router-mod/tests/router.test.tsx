@@ -16,6 +16,7 @@ import {
   READONLY_BADGE,
   ROUTER_PROMPT,
   projectColor,
+  rowText,
   seconds,
   stateLook,
   ticketSections,
@@ -1593,9 +1594,25 @@ test("a card's copy text holds everything the card shows, the message as its mar
   expect(cardText(liteOf({ ...working, lastReport: null }))).toBe(
     '#2 · acme-compute · 补 ETL 单测（在干）',
   )
+  // A working card's 复制 adds its live lines and age; a head-only row copies its head.
+  expect(
+    cardText(
+      liteOf({ ...working, lastReport: '改完一处' }),
+      { lines: ['▸ Bash Run'], at: 1000 },
+      15_000,
+    ),
+  ).toBe(
+    '#2 · acme-compute · 补 ETL 单测（在干）\n\n最近消息：\n改完一处\n\n实时动作：\n▸ Bash Run\n● 最近动作 14 秒前',
+  )
+  expect(rowText(liteOf({ ...working, id: 9, state: 'done' }))).toBe(
+    '#9 · acme-compute · 补 ETL 单测（已结束）',
+  )
+  expect(rowText(liteOf(working), '● 最近动作 14 秒前')).toBe(
+    '#2 · acme-compute · 补 ETL 单测（在干）\n● 最近动作 14 秒前',
+  )
 })
 
-test("each live card's 复制 puts the card's text on the clipboard of the surface pressed", async ($, on) => {
+test("every row's 复制 puts its text on the clipboard of the surface pressed", async ($, on) => {
   engine(on)
   const ended = { ...working, id: 9, state: 'done', needsMe: false }
   fakeDaemon(on, [asking, { ...working, lastReport: '改完一处' }, ended])
@@ -1613,17 +1630,54 @@ test("each live card's 复制 puts the card's text on the clipboard of the surfa
   await start($)
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
   expect((await ui.find({ key: 'copy-1' }))?.text).toBe(linked('复制', 'copy-1'))
-  // An ended ticket is a line of history: nothing on it to copy.
-  expect(await ui.find({ key: 'copy-9' })).toBeUndefined()
+  // An ended row is a line of history, and copies the words it shows.
+  expect((await ui.find({ key: 'copy-9' }))?.text).toBe(linked('复制', 'copy-9'))
   await ui.press(link('copy-1'))
   expect(copies.at(-1)?.text).toContain('它在问你：\n固定行高可以吗？')
   expect(copies.at(-1)?.surface).toBe('vscode')
   expect(toasts.at(-1)).toBe('已复制 #1 · acme-flutter · 修复列表滚动掉帧')
   await ui.press(link('copy-2'))
   expect(copies.at(-1)?.text).toContain('最近消息：\n改完一处')
+  await ui.press(link('copy-9'))
+  expect(copies.at(-1)?.text).toBe('#9 · acme-compute · 补 ETL 单测（已结束）')
+  expect(toasts.at(-1)).toBe('已复制 #9 · acme-compute · 补 ETL 单测')
   isCopied = false
   await ui.press(link('copy-2'))
   expect(toasts.at(-1)).toContain('没能复制')
+  await ui.unmount()
+})
+
+test('a working card copies its live lines and age; 复制全部 copies the whole pane', async ($, on) => {
+  const { clock } = engine(on)
+  let at = 0
+  const ended = { ...working, id: 9, state: 'done', needsMe: false }
+  fakeDaemon(on, [asking, { ...working, lastReport: '改完一处' }, ended], () => [
+    { ticketId: 2, lines: ['▸ Bash Run the tests'], at },
+  ])
+  const copies: string[] = []
+  on('ui.copy', (_, e) => {
+    copies.push(e.text)
+    return { value: { isCopied: true } }
+  })
+  await start($)
+  at = clock.now() - 14_000
+  await clock.advance(2_000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await ui.press(link('copy-2'))
+  expect(copies.at(-1)).toBe(
+    '#2 · acme-compute · 补 ETL 单测（在干）\n\n最近消息：\n改完一处\n\n实时动作：\n▸ Bash Run the tests\n● 最近动作 16 秒前',
+  )
+  await ui.press(link('copy-all'))
+  expect(copies.at(-1)).toBe(
+    [
+      '▍待我处理 1',
+      '#1 · acme-flutter · 修复列表滚动掉帧（提问）\n\n它在问你：\n固定行高可以吗？\n可选：可以 · 用 prototypeItem',
+      '▍进行中 1',
+      '#2 · acme-compute · 补 ETL 单测（在干）\n\n最近消息：\n改完一处\n\n实时动作：\n▸ Bash Run the tests\n● 最近动作 16 秒前',
+      '▍已结束 · 24 小时内 1',
+      '#9 · acme-compute · 补 ETL 单测（已结束）',
+    ].join('\n\n'),
+  )
   await ui.unmount()
 })
 
